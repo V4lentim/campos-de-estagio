@@ -54,7 +54,7 @@ As versões completas estão em `package.json` e `package-lock.json`.
 
 ### Pré-requisitos
 
-- Node.js 24 ou superior, conforme `package.json` e `.nvmrc`.
+- Node.js 24.x, conforme `package.json` e `.nvmrc`.
 - npm.
 - API acessível e credenciais válidas de uma conta ADMIN ou CONSULTA.
 
@@ -187,9 +187,9 @@ Os limites padrão são 10 KB para login, 100 KB para cadastros e 1 MB para impo
 | `npm test`             | Executa os testes do cliente HTTP            |
 | `npm run check`        | Executa lint, formatação, testes e build     |
 
-Na verificação de **24/11/2026**, os **17 testes do frontend passaram**, assim como lint, formatação e build. A suíte verifica o transporte HTTP e a leitura de erros, incluindo o novo contrato e respostas 413 e 429. Ela usa um servidor HTTP temporário e não acessa o PostgreSQL do Railway nem substitui um teste manual das telas com a API.
+Na verificação de **28/11/2026**, os **17 testes do frontend passaram**, assim como lint, formatação e build. A suíte verifica o transporte HTTP e a leitura de erros, incluindo o novo contrato e respostas 413 e 429. Ela usa um servidor HTTP temporário e não acessa o PostgreSQL do Railway nem substitui um teste manual das telas com a API.
 
-Os resultados registrados são da versão verificada naquela data. Esta atualização de documentação não representa uma nova execução dos testes.
+Também foi conferido o build com as variáveis da Vercel: a URL pública do Railway foi incorporada ao bundle, e uma URL local foi rejeitada com a mensagem esperada. O preflight público da API liberou a origem de produção do frontend. As alterações locais do frontend ainda precisam ser publicadas para validar o fallback das rotas na Vercel.
 
 ### Conferência manual da integração
 
@@ -238,9 +238,38 @@ npm run build
 npm run preview -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Publique `dist/` em uma hospedagem estática com fallback das rotas da interface para `index.html`. Isso permite abrir diretamente endereços como `/campos`. A origem pública do frontend precisa constar no CORS da API. O frontend não deve transformar respostas de `/api/*` em HTML.
+Publique `dist/` em uma hospedagem estática com fallback das rotas da interface para `index.html`. Isso permite abrir diretamente endereços como `/campos`. A origem pública do frontend precisa constar no CORS da API. As chamadas da API usam a URL HTTPS absoluta do Railway; elas não passam pela regra de navegação da Vercel.
 
 A aplicação usa caminhos a partir da raiz do domínio. Publicação em subpastas exige ajustar a base do Vite, o roteador e o fallback. A publicação do frontend e a da API são processos separados.
+
+### Publicação na Vercel
+
+O frontend de produção utiliza [https://campo-estagio.vercel.app](https://campo-estagio.vercel.app). O arquivo `vercel.json` configura o preset Vite, instalação com `npm ci`, build com `npm run build`, saída em `dist` e fallback da SPA para `index.html`. Esse fallback permite abrir ou atualizar diretamente `/campos`, `/alocacoes` e páginas de detalhes.
+
+1. Importe o fork `V4lentim/campos-de-estagio` na Vercel, com a raiz do projeto em `./`.
+2. Utilize Node.js 24.x. Essa versão está fixada no `package.json` e no lockfile.
+3. Configure a variável de ambiente abaixo para **Production**, antes do build:
+
+```dotenv
+VITE_API_BASE_URL=https://campos-estagio-db-production.up.railway.app/api
+```
+
+4. Publique um novo deployment depois de integrar as alterações e configurar a variável. Uma alteração de variável exige um novo build.
+5. No serviço da **API** no Railway, acrescente a origem exata do frontend em `CORS_ORIGINS`, preservando as origens já utilizadas. Exemplo:
+
+```dotenv
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://campo-estagio.vercel.app
+```
+
+O valor do CORS não tem barra final nem caminhos como `/campos`. A API lê essa variável ao iniciar; aplique as alterações do ambiente para que o serviço a releia. Não é necessário alterar o banco, executar migrations ou mover a API para a Vercel.
+
+O build executado na Vercel interrompe com uma mensagem explícita se a URL da API estiver ausente, não usar HTTPS, apontar para localhost ou não terminar em `/api`. O desenvolvimento e o build local continuam permitindo a API local configurada no `.env`.
+
+Para **Preview**, configure também a variável da API e autorize no CORS somente as origens de preview que o grupo pretende utilizar. A URL de preview é diferente da URL de produção. Esta configuração não libera automaticamente todos os domínios `vercel.app`.
+
+Depois da publicação, confira login, listagem de campos, abertura direta e atualização de `/campos`, detalhes de um registro e acesso como CONSULTA. Na aba Network, as chamadas devem ir para o Railway, e o preflight deve liberar `https://campo-estagio.vercel.app`.
+
+Referências: [Vite e rotas SPA na Vercel](https://vercel.com/docs/frameworks/frontend/vite) e [versão do Node.js na Vercel](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions).
 
 ## Trabalho em equipe e referências
 
